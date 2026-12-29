@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: If you use BABAPPAlign, please cite the paper below.
+title: BABAPPAlign
+type: software
+authors:
+  - family-names: Sinha
+    given-names: Krishnendu
+version: 2.0.0
+license: MIT
+repository-code: https://github.com/sinhakrishnendu/BABAPPAlign
+doi: 10.5281/zenodo.17934124
+preferred-citation:
+  type: article
+  title: "BABAPPAlign: a multiple sequence alignment engine with a learned residue-level scoring function"
+  authors:
+    - family-names: Sinha
+      given-names: Krishnendu
+  journal: Bioinformatics
+  year: 2026
+  volume: 42
+  issue: 5
+  start: btag189
+  doi: 10.1093/bioinformatics/btag189

@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "babappalign"
+dynamic = ["version"]
+description = "Protein and codon multiple sequence alignment with protein language model embeddings and a learned residue scorer"
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Krishnendu Sinha", email = "dr.krishnendusinha@gmail.com" }]
+requires-python = ">=3.9"
+dependencies = [
+  "numpy",
+  "scipy",
+  "torch>=2.0",
+  "transformers>=4.30",
+]
+keywords = [
+  "bioinformatics", "multiple sequence alignment", "protein alignment", "codon alignment",
+  "protein language model", "ESM-2", "molecular evolution",
+]
+classifiers = [
+  "Environment :: Console",
+  "Environment :: Web Environment",
+  "Intended Audience :: Science/Research",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+
+[project.optional-dependencies]
+test = ["pytest", "biopython"]
+
+[project.urls]
+Homepage = "https://github.com/sinhakrishnendu/BABAPPAlign"
+Issues = "https://github.com/sinhakrishnendu/BABAPPAlign/issues"
+Changelog = "https://github.com/sinhakrishnendu/BABAPPAlign/blob/main/CHANGELOG.md"
+Paper = "https://doi.org/10.1093/bioinformatics/btag189"
+
+[project.scripts]
+babappalign = "babappalign.cli:main"
+babappascore = "babappalign.cli:score"
+
+[tool.setuptools]
+packages = ["babappalign", "babappalign.data"]
+
+[tool.setuptools.package-data]
+"babappalign.data" = ["*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "babappalign.__version__" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

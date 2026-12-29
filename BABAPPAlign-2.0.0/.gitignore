@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+._*
+build/
+dist/
+*.egg-info/
+*.pt
+*.pth
+*.log
+babappalign_demo/
+results/
