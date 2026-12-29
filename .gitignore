@@ -1,33 +1,32 @@
-# Python bytecode
+# Python
 __pycache__/
 *.pyc
 *.pyo
+.pytest_cache/
 
-# macOS metadata
+# macOS
 .DS_Store
 ._*
 
-# Build / packaging artifacts
+# Packaging
 build/
 dist/
 *.egg-info/
 
-# PyTorch models / embeddings (not distributed)
+# Models and embeddings are not distributed
 *.pt
 *.pth
-
-# Caches
 .cache/
-**/.cache/
 
-# Data / benchmarks / experiments
-data/
+# Data, benchmark runs and drafts at the top level (babappalign/data belongs to the program)
+/data/
+/bioconda-recipes/
 results/
 result_balibase/
 compare_runs/
 sanity_runs/
 adversarial_runs/
 manuscript/
+babappalign_demo/
 
-# Logs
 *.log

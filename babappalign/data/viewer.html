@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__ - BABAPPAlign</title>
+<style>
+:root { --bg:#fbfaf7; --panel:#fff; --ink:#1d2430; --soft:#5d6675; --line:#dcd9d0; --accent:#1f5f8b; --mark:#ffd54a; --letter:#1d2430; }
+@media (prefers-color-scheme: dark) { :root { --bg:#14181f; --panel:#1b212b; --ink:#e8eaee; --soft:#a3acba; --line:#333c4a; --accent:#7fb8dd; --mark:#8a6d00; } }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+main { max-width:1280px; margin:0 auto; padding:24px 20px 48px; }
+h1 { font-size:1.5rem; margin:0 0 4px; overflow-wrap:anywhere; }
+.facts { color:var(--soft); margin:0 0 16px; }
+.facts b { color:var(--ink); font-weight:600; }
+.notes { border-left:3px solid var(--accent); padding:2px 0 2px 12px; margin:0 0 16px; color:var(--soft); white-space:pre-line; }
+.tools { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:end; margin-bottom:12px; }
+.tools label { display:grid; gap:3px; font-size:.8rem; color:var(--soft); }
+select, input, button { font:inherit; color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:6px 10px; min-height:38px; }
+button { cursor:pointer; }
+button:hover { border-color:var(--accent); }
+:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+#found { font-size:.85rem; color:var(--soft); min-width:7em; align-self:center; }
+.view { display:flex; border:1px solid var(--line); border-radius:8px; background:var(--panel); overflow:hidden; }
+#names { flex:0 0 auto; max-width:38%; border-right:1px solid var(--line); }
+#scroll { flex:1 1 auto; overflow-x:auto; }
+#rows { max-height:70vh; overflow-y:auto; }
+canvas { display:block; }
+#at { min-height:1.6em; margin:8px 0 0; font-size:.9rem; color:var(--soft); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+footer { margin-top:28px; padding-top:14px; border-top:1px solid var(--line); font-size:.85rem; color:var(--soft); }
+footer a { color:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+<h1>__TITLE__</h1>
+<p class="facts" id="facts"></p>
+<div class="notes" id="notes" hidden></div>
+<div class="tools">
+  <label id="kindbox" hidden>Show<select id="kind"><option value="codon">Codons</option><option value="protein">Protein</option></select></label>
+  <label>Colours<select id="colour"><option value="property">Residue type</option><option value="identity">Agreement with the column</option><option value="none">None</option></select></label>
+  <label>Find a motif<input id="find" type="search" placeholder="for example GKS" size="16" autocomplete="off" spellcheck="false"></label>
+  <span id="found" role="status"></span>
+  <label>Download<select id="format"><option value="fasta">FASTA</option><option value="clustal">Clustal</option><option value="phylip">PHYLIP</option><option value="nexus">NEXUS</option></select></label>
+  <button id="save">Download</button>
+</div>
+<div class="view" id="rows"><canvas id="names"></canvas><div id="scroll" tabindex="0" aria-label="Alignment, scroll sideways"><div id="wide"><canvas id="cells" style="position:sticky;left:0"></canvas></div></div></div>
+<p id="at">Point at a residue to see its position.</p>
+<footer><p id="cite"></p><p id="how"></p></footer>
+</main>
+<script>
+"use strict";
+const DATA = /*__DATA__*/null;
+const $ = id => document.getElementById(id);
+const CW = 13, RH = 20, TOP = 56, FONT = "13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+const GROUPS = { AVLIMC:"#cfe0ee", FWY:"#e3d4ee", KRH:"#f4cfc6", DE:"#c9ddf7", STNQ:"#d3ecd2", G:"#f7ddb8", P:"#f3ecb0" };
+const TYPE = {}; for (const g in GROUPS) for (const c of g) TYPE[c] = GROUPS[g];
+const BASES = { A:"#d3ecd2", C:"#c9ddf7", G:"#f7ddb8", T:"#f4cfc6" };
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+let rows = [], top_ = [], hits = [], hover = null;
+
+function load() {
+  const kind = DATA.codon ? $("kind").value : "protein";
+  rows = DATA[kind]; top_ = [];
+  for (let c = 0; c < rows[0].length; c++) {
+    const n = {}; for (const r of rows) if (r[c] !== "-") n[r[c]] = (n[r[c]] || 0) + 1;
+    let best = "", k = 0; for (const x in n) if (n[x] > k) { best = x; k = n[x]; }
+    top_.push([best, k / rows.length]);
+  }
+  search();
+}
+function search() {
+  const q = $("find").value.toUpperCase().replace(/[^A-Z]/g, ""); hits = rows.map(() => new Set()); let total = 0, first = null;
+  if (q) rows.forEach((r, i) => {
+    const at = [], s = []; for (let c = 0; c < r.length; c++) if (r[c] !== "-") { at.push(c); s.push(r[c]); }
+    const t = s.join(""); for (let p = t.indexOf(q); p >= 0; p = t.indexOf(q, p + 1)) { total++; for (let k = 0; k < q.length; k++) hits[i].add(at[p + k]); if (first === null || at[p] < first) first = at[p]; }
+  });
+  $("found").textContent = q ? `${total} found` : "";
+  if (first !== null) $("scroll").scrollLeft = Math.max(0, first * CW - 80);
+  draw();
+}
+function fit(canvas, w, h) {
+  const d = devicePixelRatio || 1; canvas.width = w * d; canvas.height = h * d; canvas.style.width = w + "px"; canvas.style.height = h + "px";
+  const x = canvas.getContext("2d"); x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, w, h); x.font = FONT; x.textBaseline = "middle"; return x;
+}
+function draw() {
+  const ink = css("--ink"), soft = css("--soft"), line = css("--line"), accent = css("--accent"), mark = css("--mark");
+  const height = TOP + rows.length * RH + 6, mode = $("colour").value, codon = DATA.codon && $("kind").value === "codon";
+  const longest = Math.min(28, Math.max(...DATA.names.map(n => n.length)));
+  const wn = Math.min(longest * 8 + 20, Math.round($("rows").clientWidth * 0.38));
+  let x = fit($("names"), wn, height); x.fillStyle = soft; x.fillText("agreement", 8, 34);
+  DATA.names.forEach((n, i) => { x.fillStyle = hover && hover[0] === i ? accent : ink; const room = Math.floor((wn - 14) / 7.9); x.fillText(n.length > room ? n.slice(0, room - 1) + "\u2026" : n, 8, TOP + i * RH + RH / 2); });
+  const total = rows[0].length, box = $("scroll"), wide = total * CW + 8;
+  $("wide").style.width = wide + "px"; const w = Math.min(box.clientWidth, wide);
+  x = fit($("cells"), w, height); x.textAlign = "center";
+  const left = box.scrollLeft, c0 = Math.floor(left / CW), c1 = Math.min(total, c0 + Math.ceil(w / CW) + 1);
+  for (let c = c0; c < c1; c++) {
+    const px = c * CW - left + 4, mid = px + CW / 2;
+    if ((c + 1) % 10 === 0) { x.fillStyle = soft; x.fillText(c + 1, mid, 10); }
+    const h = 26 * top_[c][1]; x.fillStyle = accent; x.globalAlpha = .75; x.fillRect(px + 1, 48 - h, CW - 2, h); x.globalAlpha = 1;
+    rows.forEach((r, i) => {
+      const a = r[c], y = TOP + i * RH; let bg = "";
+      if (a !== "-") { if (mode === "property") bg = (codon ? BASES : TYPE)[a] || ""; else if (mode === "identity" && a === top_[c][0] && top_[c][1] >= .5) { x.globalAlpha = .15 + .5 * top_[c][1]; x.fillStyle = accent; x.fillRect(px, y, CW, RH); x.globalAlpha = 1; } }
+      if (hits[i].has(c)) bg = mark;
+      if (bg) { x.fillStyle = bg; x.fillRect(px, y, CW, RH); }
+      x.fillStyle = a === "-" ? soft : (bg && bg !== mark ? "#1d2430" : ink); x.fillText(a, mid, y + RH / 2);
+    });
+    if (codon && c % 3 === 0) { x.fillStyle = line; x.fillRect(px, TOP, 1, rows.length * RH); }
+    if (hover && hover[1] === c) { x.strokeStyle = accent; x.strokeRect(px + .5, TOP - .5, CW - 1, rows.length * RH); }
+  }
+}
+function text(format) {
+  const names = DATA.names, n = names.length, len = rows[0].length, wrap = (s, f) => { let o = ""; for (let i = 0; i < len; i += 60) o += f(s.slice(i, i + 60), i); return o; };
+  const w = Math.max(...names.map(s => s.length));
+  if (format === "fasta") return names.map((s, i) => `>${s}\n` + wrap(rows[i], t => t + "\n")).join("");
+  if (format === "phylip") return ` ${n} ${len}\n` + names.map((s, i) => s.padEnd(w) + "  " + rows[i] + "\n").join("");
+  if (format === "nexus") { const q = names.map(s => "'" + s.replace(/'/g, "''") + "'"), k = Math.max(...q.map(s => s.length)); return `#NEXUS\nbegin data;\n  dimensions ntax=${n} nchar=${len};\n  format datatype=${rows === DATA.codon ? "dna" : "protein"} missing=? gap=-;\n  matrix\n` + q.map((s, i) => "    " + s.padEnd(k) + "  " + rows[i] + "\n").join("") + "  ;\nend;\n"; }
+  let out = "CLUSTAL W multiple sequence alignment (made by BABAPPAlign)\n\n";
+  for (let i = 0; i < len; i += 60) { let m = ""; for (let c = i; c < Math.min(i + 60, len); c++) m += top_[c][1] === 1 ? "*" : " "; out += names.map((s, k) => s.padEnd(w) + "    " + rows[k].slice(i, i + 60) + "\n").join("") + " ".repeat(w + 4) + m + "\n\n"; }
+  return out;
+}
+$("save").onclick = () => {
+  const f = $("format").value, a = document.createElement("a"), ext = { fasta:"fasta", clustal:"aln", phylip:"phy", nexus:"nex" }[f];
+  a.href = URL.createObjectURL(new Blob([text(f)], { type:"text/plain" })); a.download = document.title.split(" - ")[0].replace(/[^\w.-]+/g, "_") + (rows === DATA.codon ? ".codon" : ".protein") + ".aln." + ext; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$("cells").onmousemove = e => {
+  const b = $("cells").getBoundingClientRect(), i = Math.floor((e.clientY - b.top - TOP) / RH), c = Math.floor((e.clientX - b.left - 4 + $("scroll").scrollLeft) / CW);
+  if (i < 0 || i >= rows.length || c < 0 || c >= rows[0].length) return;
+  hover = [i, c]; const r = rows[i], pos = r.slice(0, c + 1).replace(/-/g, "").length;
+  $("at").textContent = `${DATA.names[i]}: ${r[c] === "-" ? "gap" : r[c] + pos}, column ${c + 1}. Most common here: ${top_[c][0]} (${Math.round(100 * top_[c][1])}%)`; draw();
+};
+$("cells").onmouseleave = () => { hover = null; draw(); };
+$("scroll").onscroll = draw; addEventListener("resize", draw); $("colour").onchange = draw; $("kind").onchange = load; $("find").oninput = search;
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
+(() => {
+  const s = DATA.summary, pct = v => (100 * v).toFixed(0) + "%", f = $("facts");
+  const add = (value, label) => { if (f.childNodes.length) f.append(" \u00b7 "); const b = document.createElement("b"); b.textContent = value; f.append(b, " " + label); };
+  add(s.sequences, "sequences"); add(s.columns, DATA.codon ? "codon columns" : "columns"); if (s.identity !== null) add(pct(s.identity), DATA.codon ? "mean protein identity" : "mean identity"); add(s.conserved, "fully conserved"); add(pct(s.gaps), "gaps");
+  if (DATA.notes.length) { $("notes").hidden = false; $("notes").textContent = DATA.notes.join("\n"); }
+  if (DATA.codon) $("kindbox").hidden = false;
+  $("cite").textContent = "Please cite: " + DATA.citation;
+  const o = DATA.settings; $("how").textContent = `BABAPPAlign ${o.version}, ${o.mode} mode, order ${o.order}, gap open ${o.gap_open}, gap extend ${o.gap_extend}` + (o.mode === "codon" ? " (tripled in codon mode)" : "") + (o.refine ? ", refined" : "") + `, run on ${o.device}.`;
+  load();
+})();
+</script>
+</body>
+</html>

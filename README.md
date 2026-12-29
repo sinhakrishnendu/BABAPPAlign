@@ -1,262 +1,157 @@
 # BABAPPAlign
 
+**Multiple sequence alignment for proteins and coding DNA, scored by a protein language model instead of a fixed substitution matrix.**
+
+[![Paper](https://img.shields.io/badge/paper-Bioinformatics%202026-1f5f8b)](https://doi.org/10.1093/bioinformatics/btag189)
+[![PyPI](https://img.shields.io/pypi/v/babappalign)](https://pypi.org/project/babappalign/)
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/sinhakrishnendu/BABAPPAlign/blob/main/notebooks/BABAPPAlign.ipynb)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.17934124.svg)](https://doi.org/10.5281/zenodo.17934124)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.19034335.svg)](https://doi.org/10.5281/zenodo.19034335)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.18053201.svg)](https://doi.org/10.5281/zenodo.18053201)
 
-## Overview
+```bash
+pip install babappalign
+babappalign input.fasta
+```
 
-BABAPPAlign is an embedding-first progressive multiple sequence alignment (MSA) engine
-for protein and coding nucleotide sequences.
+That is all. The result is `input.protein.aln.fasta`, next to your file. Coding DNA is recognised and also gives
+`input.codon.aln.fasta`, with the reading frame intact.
 
-It integrates pretrained protein language model embeddings with a learned neural
-residue–residue scoring function within a classical, exact affine-gap dynamic
-programming framework (Gotoh).
+**Prefer not to type commands?** Run `babappalign gui` for a page in your browser, or use the
+[Colab notebook](https://colab.research.google.com/github/sinhakrishnendu/BABAPPAlign/blob/main/notebooks/BABAPPAlign.ipynb)
+to install nothing at all.
 
-Current release: 1.4.0.
+The first run downloads two models: BABAPPAScore (49 MB) and ESM-2 (2.5 GB). After that BABAPPAlign works offline.
 
-Version 1.4.0 adds automatic accelerator selection across CUDA, Apple Silicon
-Metal/MPS, and CPU. BABAPPAlign now probes available backends at runtime and
-selects the fastest usable device safely.
+## When to use it
 
-Native codon alignment mode, introduced in v1.2.0, allows direct CDS alignment
-without requiring external PAL2NAL.
+![Accuracy against sequence identity on SABRE](https://raw.githubusercontent.com/sinhakrishnendu/BABAPPAlign/main/docs/accuracy_by_identity.png)
 
-BABAPPAlign is fully functional on CPU-only systems.
-CUDA and Apple Silicon Metal/MPS acceleration are optional and affect performance only, not correctness.
+- **Distantly related proteins.** Below about 25% identity, substitution matrices carry little signal and BABAPPAlign
+  is much more accurate than MUSCLE 5 and MAFFT. Above 30% the three are level.
+- **Codon alignments** for dN/dS and selection tests in HyPhy, PAML and similar programs: checking, translation,
+  alignment and back-translation in one step.
+- **Small and medium families**, up to roughly a hundred sequences of ordinary length. For thousands of sequences use
+  FAMSA or MAFFT.
 
----
+It does not align non-coding DNA or RNA.
 
-## Key Features
+## Examples
 
-- Progressive multiple sequence alignment (MSA)
-- Strict learned residue–residue scoring model (BABAPPAScore)
-- Pretrained protein language model residue embeddings
-- Column-aware profile scoring
-- True affine-gap dynamic programming (Gotoh algorithm)
-- Exact dynamic programming (no heuristics inside DP)
-- Neural inference performed outside DP recursion
-- Native codon alignment mode (CDS → translate → back-map)
-- Automatic frame validation in codon mode
-- CPU-only compatible
-- Automatic `auto` device selection: CUDA → Apple Metal/MPS → CPU
-- Optional manual device override with `--device {auto,cpu,cuda,mps}`
-- Mandatory `babappascore.pt` model loading (no model override)
-- Reproducible and Zenodo-backed model distribution
+```bash
+babappalign demo                                 # align two bundled examples
+babappalign input.fasta --refine                 # more accurate, two to three times as long
+babappalign cds.fasta --html                     # also write a page that shows the alignment
+babappalign cds.fasta --genetic-code 2           # vertebrate mitochondrial genes
+babappalign input.fasta -o aligned.phy --format phylip
+cat species*.fasta | babappalign - -o aligned.fasta
+```
 
----
+From Python or Jupyter:
 
-## Installation
+```python
+from babappalign import align
 
-Install from PyPI:
+alignment = align("cds.fasta")          # a file, FASTA text, a dict, or (name, sequence) pairs
+alignment                               # Jupyter shows the alignment
+alignment.save("cds.aln.fasta")
+alignment.codon, alignment.protein      # rows, in input order
+```
 
-    pip install babappalign
+| Command | What it does |
+| --- | --- |
+| `babappalign input.fasta` | align a file |
+| `babappalign gui` | point-and-click page, on your own computer |
+| `babappalign demo` | align the bundled examples |
+| `babappalign setup` | download the models now, for example before working offline |
+| `babappalign doctor` | check the installation and say what is missing |
 
-BABAPPAlign remains fully functional on CPU-only systems.
-If CUDA or Apple Silicon Metal/MPS support is available through PyTorch,
-BABAPPAlign can use it automatically.
+`babappalign --help` lists every option.
 
----
+## What happens to your input
 
-## Quick Start
+BABAPPAlign tells you about each change it makes.
 
-### Protein alignment (default)
+| In the file | What BABAPPAlign does |
+| --- | --- |
+| Lowercase letters, Windows line ends, `.gz` | accepted |
+| Gaps from an earlier alignment | removed before aligning |
+| Two sequences with the same name | the second becomes `name_2` |
+| Coding DNA | codon mode is chosen |
+| Stop codon at the end | removed, because HyPhy rejects it |
+| Stop codon inside, broken frame, empty sequence | stops and lists all of them; `--skip-bad` leaves them out |
 
-    babappalign input.fasta
+## See the result
 
-Output:
+`--html` writes a page that opens in any browser, works offline and can be sent to a colleague:
 
-    input.protein.aln.fasta
+![Alignment report](https://raw.githubusercontent.com/sinhakrishnendu/BABAPPAlign/main/docs/report.png)
 
----
+## Accuracy
 
-### Codon alignment
+Core blocks, higher is better. `--refine` aligns every sequence a second time to all others. It is off by default because
+the published method does not have it, and it takes two to three times as long.
 
-    babappalign cds.fasta --mode codon
+**SABRE: distantly related proteins** (171 families)
 
-Outputs:
+| Aligner | Sum of pairs | Total column |
+| --- | --- | --- |
+| **BABAPPAlign `--refine`** | **0.794** | **0.671** |
+| **BABAPPAlign** | 0.775 | 0.649 |
+| MUSCLE 5 | 0.595 | 0.416 |
+| MAFFT 7 (`--auto`) | 0.569 | 0.391 |
 
-    cds.protein.aln.fasta
-    cds.codon.aln.fasta
+**BAliBASE 3: mostly closer relatives** (109 families)
 
-No -o option is required.
-Output filenames are generated automatically.
+| Aligner | Sum of pairs | Total column |
+| --- | --- | --- |
+| **BABAPPAlign** | **0.853** | 0.681 |
+| MUSCLE 5 | 0.852 | **0.696** |
+| MAFFT 7 (`--auto`) | 0.795 | 0.617 |
+| FAMSA 2 | 0.773 | 0.583 |
+| Clustal Omega | 0.745 | 0.526 |
+| Kalign 3 | 0.721 | 0.501 |
 
----
+On BAliBASE, BABAPPAlign is more accurate than MAFFT and level with MUSCLE 5. On the 64 families where both were run,
+`--refine` raised the scores from 0.846 to 0.864 and from 0.683 to 0.718.
 
-### Interactive mode (`--i`)
+Both sets are random samples of the families that are quick to align on a laptop CPU, so large families are missing.
+BAliBASE was kept out of the training of BABAPPAScore; the training families were not checked against SABRE. Scores of
+every family and the scripts are in [benchmarks](benchmarks). The full evaluation of the published method is in the
+[paper](https://doi.org/10.1093/bioinformatics/btag189).
 
-    babappalign --i
+## How it works
 
-Prompts:
+1. ESM-2 turns every residue into a vector that depends on its whole sequence.
+2. BABAPPAScore, a small neural network trained on UniRef50 families with BAliBASE left out, scores each pair of
+   residues.
+3. Sequences join one at a time, in the order of a UPGMA clustering, by exact affine-gap dynamic programming.
 
-    Sequence FASTA file:
-    Mode [protein/codon] (default: protein):
+In codon mode the proteins are aligned and the original codons are put back.
 
-The scorer is always the required `babappascore.pt` model.
+**Repeatability.** The same input on the same computer always gives the same alignment. Another computer or library
+version can change the ESM-2 vectors slightly and so move a few residues. Of the 109 BAliBASE families, 86 gave exactly
+the scores of the published run; the others differed a little in both directions, and the mean was the same.
 
-Without `--i`, BABAPPAlign runs in normal static CLI mode and expects
-the FASTA path directly in the command line.
+**Coming from version 1.x?** Sequences now join in the published UPGMA order; 1.x used the order of the file. Add
+`--order input` for the 1.x behaviour. See the [changelog](CHANGELOG.md).
 
----
+## Installation notes
 
-## Codon Mode Details
+- Python 3.9 or newer on Linux, macOS or Windows. A GPU is optional: NVIDIA and Apple GPUs are used automatically.
+- **Smaller install on Linux without an NVIDIA GPU.** Installing the CPU build of PyTorch first avoids several GB:
+  `pip install torch --index-url https://download.pytorch.org/whl/cpu`
+- **Conda:** `conda install -c conda-forge -c bioconda babappalign`
+- **Computers without internet:** run `babappalign setup` on another computer, then copy `~/.cache/huggingface` and
+  `~/.cache/babappalign`.
+- Computed embeddings are kept in `~/.cache/babappalign` (at most 2 GB). `BABAPPALIGN_CACHE` moves that folder.
 
-When --mode codon is enabled:
-
-1. CDS sequences are validated:
-   - Length divisible by 3
-   - No internal stop codons
-   - Valid nucleotide alphabet
-
-2. Sequences are translated to protein.
-
-3. Alignment is performed in protein space using the learned neural scoring model.
-
-4. Aligned proteins are back-mapped to codon alignment (PAL2NAL-style logic).
-
-Gap penalties are automatically scaled in codon mode for biological consistency.
-
-No external PAL2NAL dependency is required.
-
----
-
-## How BABAPPAlign Works
-
-1. Residue Embedding  
-   Protein sequences are converted into residue-level embeddings using a pretrained
-   protein language model.
-
-2. Learned Residue Scoring  
-   Residue compatibility is evaluated using a pretrained neural scoring model
-   (BABAPPAScore), replacing traditional substitution matrices.
-
-3. Progressive Alignment  
-   Sequences are progressively aligned using exact affine-gap dynamic programming
-   (Gotoh). Neural inference is performed outside the DP recursion to preserve
-   correctness.
-
-The progressive ordering is a computational heuristic and is not interpreted
-as a phylogeny.
-
----
-
-## Alignment Core Integrity
-
-The alignment engine uses:
-
-- Three-state affine-gap DP (M, Ix, Iy)
-- Explicit traceback matrices
-- Exact dynamic programming
-- No heuristic shortcuts inside recursion
-
-Version 1.4.0 does not modify the affine-gap DP alignment core.
-The release changes hardware selection and packaging behavior only.
-Scientific reproducibility from earlier versions is preserved.
-
----
-
-## Model Weights (Required)
-
-BABAPPAlign requires a trained neural residue-level scoring model (BABAPPAScore),
-distributed separately via Zenodo.
-
-Concept DOI (all versions):
-
-    https://doi.org/10.5281/zenodo.18053200
-
-Download model:
-
-    mkdir -p ~/.cache/babappalign/models
-
-    wget https://zenodo.org/record/18053201/files/babappascore.pt \
-      -O ~/.cache/babappalign/models/babappascore.pt
-
-BABAPPAlign always loads:
-
-    ~/.cache/babappalign/models/babappascore.pt
-
-If this file is missing, the CLI exits explicitly with a `[FATAL]` error.
-
----
-
-## CPU and Accelerator Execution
-
-BABAPPAlign produces identical alignments on CPU, CUDA, and Apple Silicon Metal/MPS.
-Hardware acceleration affects performance only.
-
-The default device is `auto`. In this mode BABAPPAlign checks backends in order:
-
-1. CUDA, if PyTorch reports it available and a small runtime tensor probe succeeds
-2. Apple Silicon Metal/MPS, if PyTorch reports it available and the runtime probe succeeds
-3. CPU fallback
-
-If `--device cuda` or `--device mps` is requested but the backend is unavailable
-or fails the runtime probe, BABAPPAlign falls back to CPU with a warning.
-
-Component                     CPU     CUDA    Metal/MPS
--------------------------------------------------------
-Progressive alignment (DP)    Yes     Yes     Yes
-Learned scoring               Yes     Yes     Yes
-Embedding generation          Slower  Faster  Faster
-
-Examples:
-
-    babappalign input.fasta
-    babappalign input.fasta --device auto
-    babappalign input.fasta --device mps
-    babappalign input.fasta --device cuda
-
----
-
-## Input Requirements
-
-Protein mode:
-- Protein FASTA sequences
-
-Codon mode:
-- CDS nucleotide FASTA sequences
-- Length divisible by 3
-- No internal stop codons
-
-No strict limits on sequence number or length
-(runtime depends on hardware).
-
----
-
-## Command Line Interface
-
-    babappalign --help
-
-Key options:
-
-    --i                   interactive mode
-    --mode {protein,codon}
-    --gap-open FLOAT
-    --gap-extend FLOAT
-    --device {auto,cpu,cuda,mps}
-
-Output filenames are generated automatically.
-
----
-
-## License
-
-MIT License. See LICENSE file.
-
----
+If something does not work, run `babappalign doctor` and
+[open an issue](https://github.com/sinhakrishnendu/BABAPPAlign/issues) with its output.
 
 ## Citation
 
-If this software contributes to your research, please cite:
+`babappalign --cite` prints this with a BibTeX entry.
 
-Krishnendu Sinha, BABAPPAlign: A Multiple Sequence Alignment Engine with a Learned Residue-Level Scoring Function, Bioinformatics, 2026;, btag189, https://doi.org/10.1093/bioinformatics/btag189
+> Sinha K. BABAPPAlign: a multiple sequence alignment engine with a learned residue-level scoring function.
+> *Bioinformatics* 2026;42(5):btag189. https://doi.org/10.1093/bioinformatics/btag189
 
-Link: [http://biorxiv.org/content/early/2025/12/29/2025.12.26.696577.abstract](http://biorxiv.org/content/early/2025/12/29/2025.12.26.696577.abstract)
-
----
-
-## Author
-
-Krishnendu Sinha
-https://github.com/sinhakrishnendu/BABAPPAlign
+MIT License. Model weights: [10.5281/zenodo.18053200](https://doi.org/10.5281/zenodo.18053200).

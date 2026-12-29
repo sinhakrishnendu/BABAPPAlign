@@ -1,55 +1,55 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "babappalign"
-version = "1.4.0"
-description = "Embedding-first deep learning multiple sequence alignment engine with affine-gap DP"
+dynamic = ["version"]
+description = "Protein and codon multiple sequence alignment with protein language model embeddings and a learned residue scorer"
 readme = "README.md"
 license = "MIT"
-authors = [
-  { name = "Krishnendu Sinha" }
-]
-requires-python = ">=3.9,<3.13"
-
+authors = [{ name = "Krishnendu Sinha", email = "dr.krishnendusinha@gmail.com" }]
+requires-python = ">=3.9"
 dependencies = [
   "numpy",
   "scipy",
-  "pandas",
-  "biopython",
-  "tqdm",
-  "torch>=1.12",
+  "torch>=2.0",
   "transformers>=4.30",
-  "fair-esm"
 ]
-
 keywords = [
-  "bioinformatics",
-  "multiple-sequence-alignment",
-  "protein-alignment",
-  "deep-learning",
-  "esm"
+  "bioinformatics", "multiple sequence alignment", "protein alignment", "codon alignment",
+  "protein language model", "ESM-2", "molecular evolution",
+]
+classifiers = [
+  "Environment :: Console",
+  "Environment :: Web Environment",
+  "Intended Audience :: Science/Research",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Bio-Informatics",
 ]
 
-classifiers = [
-  "Programming Language :: Python :: 3",
-  "Topic :: Scientific/Engineering :: Bio-Informatics"
-]
+[project.optional-dependencies]
+test = ["pytest", "biopython"]
 
 [project.urls]
 Homepage = "https://github.com/sinhakrishnendu/BABAPPAlign"
-Repository = "https://github.com/sinhakrishnendu/BABAPPAlign"
 Issues = "https://github.com/sinhakrishnendu/BABAPPAlign/issues"
-DOI = "https://doi.org/10.5281/zenodo.17934124"
+Changelog = "https://github.com/sinhakrishnendu/BABAPPAlign/blob/main/CHANGELOG.md"
+Paper = "https://doi.org/10.1093/bioinformatics/btag189"
 
 [project.scripts]
 babappalign = "babappalign.cli:main"
 babappascore = "babappalign.cli:score"
 
 [tool.setuptools]
-include-package-data = false
+packages = ["babappalign", "babappalign.data"]
 
-[tool.setuptools.packages.find]
-include = ["babappalign*"]
-exclude = ["tests*", "conda*"]
+[tool.setuptools.package-data]
+"babappalign.data" = ["*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "babappalign.__version__" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

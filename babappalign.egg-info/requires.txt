@@ -1,8 +1,0 @@
-numpy
-scipy
-pandas
-biopython
-tqdm
-torch>=1.12
-transformers>=4.30
-fair-esm

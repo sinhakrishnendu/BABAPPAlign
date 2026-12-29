@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BABAPPAlign</title>
+<style>
+:root { --bg:#fbfaf7; --panel:#fff; --ink:#1d2430; --soft:#5d6675; --line:#dcd9d0; --accent:#1f5f8b; --onaccent:#fff; --bad:#a3271b; }
+@media (prefers-color-scheme: dark) { :root { --bg:#14181f; --panel:#1b212b; --ink:#e8eaee; --soft:#a3acba; --line:#333c4a; --accent:#7fb8dd; --onaccent:#10151c; --bad:#ff9b8e; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+main { max-width:860px; margin:0 auto; padding:28px 20px; }
+h1 { font-size:1.6rem; margin:0; }
+.lead { color:var(--soft); margin:4px 0 20px; }
+textarea { width:100%; height:230px; resize:vertical; font:13px/1.45 ui-monospace,Menlo,Consolas,monospace; color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; }
+.over textarea { border:2px dashed var(--accent); }
+.row { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center; margin:12px 0; }
+label.field { display:grid; gap:3px; font-size:.85rem; color:var(--soft); }
+select, button { font:inherit; color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:7px 12px; min-height:40px; max-width:100%; }
+button { cursor:pointer; } button:hover { border-color:var(--accent); } button:disabled { opacity:.55; cursor:default; }
+#go { background:var(--accent); color:var(--onaccent); border-color:var(--accent); font-weight:600; padding:9px 26px; }
+:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+progress { width:100%; height:10px; accent-color:var(--accent); }
+#message { white-space:pre-wrap; color:var(--bad); overflow-wrap:anywhere; }
+iframe { width:100%; height:calc(100vh - 80px); min-height:480px; border:0; }
+[hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main id="form">
+  <h1>BABAPPAlign</h1>
+  <p class="lead">Align protein or coding sequences. Everything runs on this computer.</p>
+  <label for="fasta">Paste sequences in FASTA format, or drop a file here</label>
+  <textarea id="fasta" spellcheck="false" placeholder=">human&#10;MVLSPADKTNVKAAWGKVGAHAGEYGAEALERMFLSFPTTKTYFPHF&#10;>mouse&#10;MVLSGEDKSNIKAAWGKIGGHGAEYGAEALERMFASFPTTKTYFPHF"></textarea>
+  <div class="row">
+    <button id="choose">Choose a file</button><input id="file" type="file" hidden>
+    <button data-example="example_protein.fasta">Protein example</button>
+    <button data-example="example_cds.fasta">Coding DNA example</button>
+  </div>
+  <div class="row">
+    <label class="field">Sequence type<select id="mode"><option value="auto">Detect automatically</option><option value="protein">Protein</option><option value="codon">Coding DNA (codon alignment)</option></select></label>
+    <label class="field">Genetic code, for coding DNA<select id="code"><!--CODES--></select></label>
+  </div>
+  <div class="row"><label><input id="refine" type="checkbox"> More accurate (takes two to three times as long)</label><label><input id="skip" type="checkbox"> Leave out unusable sequences</label></div>
+  <div class="row"><button id="go">Align</button></div>
+  <div id="work" hidden><p id="stage" role="status"></p><progress id="bar" max="1"></progress></div>
+  <p id="message" role="alert"></p>
+</main>
+<div id="done" hidden><div class="row" style="padding:0 20px"><button id="again">New alignment</button></div><iframe id="result" title="Alignment"></iframe></div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), key = new URLSearchParams(location.search).get("key"), url = p => `${p}?key=${encodeURIComponent(key)}`;
+let title = "Alignment";
+async function take(file) { if (!file) return; $("fasta").value = await file.text(); title = file.name.replace(/\.\w+$/, ""); $("message").textContent = ""; }
+$("choose").onclick = () => $("file").click();
+$("file").onchange = e => take(e.target.files[0]);
+document.querySelectorAll("[data-example]").forEach(b => b.onclick = async () => { $("fasta").value = await (await fetch(url(b.dataset.example))).text(); title = b.textContent; $("message").textContent = ""; });
+addEventListener("dragover", e => { e.preventDefault(); $("form").classList.add("over"); });
+addEventListener("dragleave", () => $("form").classList.remove("over"));
+addEventListener("drop", e => { e.preventDefault(); $("form").classList.remove("over"); take(e.dataTransfer.files[0]); });
+function busy(on) { $("go").disabled = on; $("work").hidden = !on; }
+async function watch() {
+  let s; try { s = await (await fetch(url("state"))).json(); } catch { busy(false); $("message").textContent = "BABAPPAlign was stopped. Start it again with: babappalign gui"; return; }
+  if (s.status === "running") {
+    $("stage").textContent = s.stage + (s.total > 1 && s.total < 1e5 ? ` (${s.done} of ${s.total})` : "");
+    if (s.total > 1) { $("bar").value = s.done / s.total; } else { $("bar").removeAttribute("value"); }
+    setTimeout(watch, 500);
+  } else { busy(false); if (s.status === "failed") $("message").textContent = s.message; else if (s.status === "finished") { $("result").src = url("result") + "&t=" + Date.now(); $("form").hidden = true; $("done").hidden = false; } }
+}
+$("go").onclick = async () => {
+  $("message").textContent = ""; if (!$("fasta").value.trim()) { $("message").textContent = "Paste sequences or choose a file first."; return; }
+  busy(true); $("stage").textContent = "Starting";
+  try {
+    const r = await fetch(url("align"), { method:"POST", body:JSON.stringify({ fasta:$("fasta").value, mode:$("mode").value, genetic_code:$("code").value, skip_bad:$("skip").checked, refine:$("refine").checked, title }) });
+    if (!r.ok) { busy(false); $("message").textContent = (await r.json()).error; return; }
+  } catch { busy(false); $("message").textContent = "BABAPPAlign was stopped. Start it again with: babappalign gui"; return; }
+  watch();
+};
+$("again").onclick = () => { $("done").hidden = true; $("form").hidden = false; };
+</script>
+</body>
+</html>
